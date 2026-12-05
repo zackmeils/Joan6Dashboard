@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timberwolves Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; width: 1024px; height: 758px; overflow: hidden;
+    background: #fff; color: #000;
+    font-family: Arial, Helvetica, sans-serif; font-weight: 600;
+  }
+  .wrap { display: grid; grid-template-columns: 1.25fr 1fr; height: 100%; }
+  .col { position: relative; padding: 14px 22px 0; overflow: hidden; }
+  .col + .col { border-left: 6px solid #000; }
+
+  h2 {
+    font-size: 32px; font-weight: 800; margin: 0 0 8px; padding-bottom: 6px;
+    border-bottom: 6px solid #000;
+  }
+
+  /* Next game (hero) */
+  .kicker { font-size: 22px; margin-top: 4px; }
+  .next { padding: 2px 0 14px; border-bottom: 6px solid #000; margin-bottom: 8px; }
+  .next .opp { font-size: 68px; font-weight: 800; line-height: 1.05; margin-top: 2px; }
+  .next .when { font-size: 30px; margin-top: 6px; }
+
+  /* Upcoming list */
+  .row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 25px; height: 40px; border-bottom: 2px solid #000;
+  }
+  .row .d { width: 150px; }
+  .row .o { flex: 1; }
+  .row .t { text-align: right; }
+
+  /* Standings table */
+  table { width: 100%; border-collapse: collapse; font-size: 24px; }
+  th, td { padding: 5px 6px; border-bottom: 2px solid #000; text-align: left; height: 38px; }
+  th { border-bottom: 5px solid #000; font-size: 20px; height: 34px; }
+  .n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.me td { background: #000; color: #fff; font-weight: 800; }
+
+  .foot { position: absolute; left: 22px; bottom: 8px; font-size: 18px; }
+  .msg { font-size: 26px; padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="col">
+    <h2>Timberwolves</h2>
+    <div id="schedule"><div class="msg">Loading…</div></div>
+    <div class="foot" id="updated"></div>
+  </div>
+  <div class="col">
+    <h2 id="conf">Standings</h2>
+    <div id="standings"><div class="msg">Loading…</div></div>
+  </div>
+</div>
+
+<script>
+  // ---- Settings ----
+  const TEAM      = 'min';              // ESPN team code (lowercase for the URL)
+  const TEAM_ABBR = TEAM.toUpperCase(); // used to find and highlight the team
+  const TZ        = 'America/Chicago';  // time zone for game times
+  const UPCOMING  = 8;                  // upcoming games to list (after the next game)
+  const ROWS      = 15;                 // standings rows to show
+
+  const $ = id => document.getElementById(id);
+  const fmtDay  = d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
+  const fmtTime = (d, zone) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ, timeZoneName: zone ? 'short' : undefined });
+  const dayKey  = d => d.toLocaleDateString('en-US', { timeZone: TZ });
+
+  // ---- Schedule ----
+  function parseGame(e) {
+    const comp = (e.competitions || [])[0] || {};
+    const teams = comp.competitors || [];
+    const me = teams.find(c => c.team && c.team.abbreviation === TEAM_ABBR);
+    const opp = teams.find(c => c !== me);
+    const t = (opp && opp.team) || {};
+    const name = t.shortDisplayName || t.nickname || t.displayName || t.abbreviation || e.shortName;
+    const away = me ? me.homeAway === 'away' : /@/.test(e.shortName || '');
+    const done = comp.status && comp.status.type ? comp.status.type.completed : undefined;
+    return { date: new Date(e.date), name, abbr: t.abbreviation || name, away, done };
+  }
+
+  fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${TEAM}/schedule`)
+    .then(r => r.json())
+    .then(data => {
+      const now = Date.now();
+      const games = data.events.map(parseGame)
+        .filter(g => g.done === undefined ? g.date.getTime() > now : !g.done)
+        .sort((a, b) => a.date - b.date);
+
+      if (!games.length) { $('schedule').innerHTML = '<div class="msg">No upcoming games.</div>'; return; }
+
+      const next = games[0];
+      const today = dayKey(next.date) === dayKey(new Date());
+      const prefix = next.away ? '@' : 'vs';
+
+      let html =
+        `<div class="kicker">${today ? 'Next game: today' : 'Next game'}</div>` +
+        `<div class="next">` +
+          `<div class="opp">${prefix} ${next.name}</div>` +
+          `<div class="when">${fmtDay(next.date)} &bull; ${fmtTime(next.date, true)}</div>` +
+        `</div>`;
+
+      html += games.slice(1, 1 + UPCOMING).map(g =>
+        `<div class="row"><span class="d">${fmtDay(g.date)}</span>` +
+        `<span class="o">${g.away ? '@' : 'vs'} ${g.name}</span>` +
+        `<span class="t">${fmtTime(g.date)}</span></div>`
+      ).join('');
+
+      $('schedule').innerHTML = html;
+    })
+    .catch(() => { $('schedule').innerHTML = '<div class="msg">Schedule unavailable.</div>'; });
+
+  // ---- Standings ----
+  fetch('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings')
+    .then(r => r.json())
+    .then(data => {
+      const conf = data.children.find(c =>
+        c.standings.entries.some(e => e.team.abbreviation === TEAM_ABBR)
+      ) || data.children[0];
+
+      const stat = (e, name) => {
+        const s = e.stats.find(s => s.name === name);
+        return s ? s.displayValue : '';
+      };
+
+      const entries = conf.standings.entries.slice().sort((a, b) => {
+        const sa = Number(stat(a, 'playoffSeed')) || 99;
+        const sb = Number(stat(b, 'playoffSeed')) || 99;
+        return sa - sb;
+      }).slice(0, ROWS);
+
+      $('conf').textContent = (conf.name || 'Conference').replace(/ Conference$/, '') + ' standings';
+
+      $('standings').innerHTML =
+        `<table><thead><tr><th>#</th><th>Team</th><th class="n">W</th><th class="n">L</th><th class="n">GB</th></tr></thead><tbody>` +
+        entries.map((e, i) => {
+          const me = e.team.abbreviation === TEAM_ABBR ? ' class="me"' : '';
+          const seed = stat(e, 'playoffSeed') || (i + 1);
+          return `<tr${me}><td>${seed}</td><td>${e.team.abbreviation}</td>` +
+                 `<td class="n">${stat(e, 'wins')}</td><td class="n">${stat(e, 'losses')}</td>` +
+                 `<td class="n">${stat(e, 'gamesBehind') || '-'}</td></tr>`;
+        }).join('') +
+        `</tbody></table>`;
+    })
+    .catch(() => { $('standings').innerHTML = '<div class="msg">Standings unavailable.</div>'; });
+
+  // ---- Last updated ----
+  $('updated').textContent = 'Updated ' + fmtTime(new Date());
+</script>
+</body>
+</html>
