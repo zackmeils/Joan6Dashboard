@@ -5,15 +5,21 @@
 <style>
   html, body { margin:0; width:1024px; height:758px; background:#fff; color:#000;
                font-family: Arial, sans-serif; overflow:hidden; }
-  h1 { font-size:44px; margin:0; padding:20px 24px 8px; border-bottom:4px solid #000; }
-  .game { display:flex; justify-content:space-between; font-size:30px;
-          padding:12px 24px; border-bottom:2px solid #000; }
-  .game b { font-size:32px; }
+  .wrap { display:grid; grid-template-columns: 1.2fr 1fr 1fr; height:100%; }
+  .col { border-right:3px solid #000; padding:0 14px; overflow:hidden; }
+  .col:last-child { border-right:none; }
+  h2 { font-size:30px; margin:14px 0 8px; border-bottom:4px solid #000; padding-bottom:6px; }
+  .row { display:flex; justify-content:space-between; font-size:22px;
+         padding:6px 0; border-bottom:1px solid #000; }
+  .row.me { font-weight:bold; background:#000; color:#fff; padding-left:6px; padding-right:6px; }
 </style>
 </head>
 <body>
-  <h1 id="title">Loading…</h1>
-  <div id="games"></div>
+<div class="wrap">
+  <div class="col"><h2 id="title">Schedule</h2><div id="games"></div></div>
+  <div class="col"><h2>Standings</h2><div id="standings"></div></div>
+  <div class="col"><h2>Leaders</h2><div id="leaders"></div></div>
+</div>
 <script>
   const TEAM = 'min';   // ESPN's team abbreviation; change to yours
   const SHOW = 8;       // how many upcoming games to show
@@ -35,6 +41,49 @@
       }).join('');
     })
     .catch(() => document.getElementById('title').textContent = 'Could not load schedule');
+
+  const MY_TEAM = 'Timberwolves';   // part of your team's name, used to highlight it
+const CONF_ROWS = 10;
+
+fetch('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings')
+  .then(r => r.json())
+  .then(data => {
+    // find the conference that contains your team
+    const conf = data.children.find(c =>
+      c.standings.entries.some(e => e.team.displayName.includes(MY_TEAM))
+    ) || data.children[0];
+
+    const get = (e, name) => {
+      const s = e.stats.find(s => s.name === name);
+      return s ? s.displayValue : '';
+    };
+
+    const rows = conf.standings.entries
+      .sort((a, b) => Number(get(a, 'playoffSeed')) - Number(get(b, 'playoffSeed')))
+      .slice(0, CONF_ROWS);
+
+    document.getElementById('standings').innerHTML =
+      `<div class="row"><span>${conf.abbreviation || conf.name}</span><span>W-L</span></div>` +
+      rows.map(e => {
+        const me = e.team.displayName.includes(MY_TEAM) ? ' me' : '';
+        return `<div class="row${me}"><span>${get(e,'playoffSeed')}. ${e.team.abbreviation}</span>` +
+               `<span>${get(e,'wins')}-${get(e,'losses')}</span></div>`;
+      }).join('');
+  })
+  .catch(() => document.getElementById('standings').textContent = 'Unavailable');
+
+  fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${TEAM}/statistics`)
+  .then(r => r.json())
+  .then(data => {
+    const cats = data.results?.leaders || data.leaders || [];
+    document.getElementById('leaders').innerHTML = cats.slice(0, 4).map(c => {
+      const top = c.leaders?.[0];
+      return top
+        ? `<div class="row"><span>${c.displayName || c.name}<br>${top.athlete.shortName}</span><b>${top.displayValue}</b></div>`
+        : '';
+    }).join('');
+  })
+  .catch(() => document.getElementById('leaders').textContent = 'Unavailable');
 </script>
 </body>
 </html>
