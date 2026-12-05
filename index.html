@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin:0; width:1024px; height:758px; background:#fff; color:#000;
+               font-family: Arial, sans-serif; overflow:hidden; }
+  h1 { font-size:44px; margin:0; padding:20px 24px 8px; border-bottom:4px solid #000; }
+  .game { display:flex; justify-content:space-between; font-size:30px;
+          padding:12px 24px; border-bottom:2px solid #000; }
+  .game b { font-size:32px; }
+</style>
+</head>
+<body>
+  <h1 id="title">Loading…</h1>
+  <div id="games"></div>
+<script>
+  const TEAM = 'min';   // ESPN's team abbreviation; change to yours
+  const SHOW = 8;       // how many upcoming games to show
+
+  fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${TEAM}/schedule`)
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('title').textContent = data.team.displayName + ' – Schedule';
+      const now = Date.now();
+      const upcoming = data.events
+        .filter(e => new Date(e.date).getTime() > now)
+        .slice(0, SHOW);
+
+      document.getElementById('games').innerHTML = upcoming.map(e => {
+        const d = new Date(e.date);
+        const day = d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'});
+        const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+        return `<div class="game"><b>${day}</b><span>${e.shortName}</span><span>${time}</span></div>`;
+      }).join('');
+    })
+    .catch(() => document.getElementById('title').textContent = 'Could not load schedule');
+</script>
+</body>
+</html>
