@@ -71,19 +71,6 @@ fetch('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings')
       }).join('');
   })
   .catch(() => document.getElementById('standings').textContent = 'Unavailable');
-
-  fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${TEAM}/statistics`)
-  .then(r => r.json())
-  .then(data => {
-    const cats = data.results?.leaders || data.leaders || [];
-    document.getElementById('leaders').innerHTML = cats.slice(0, 4).map(c => {
-      const top = c.leaders?.[0];
-      return top
-        ? `<div class="row"><span>${c.displayName || c.name}<br>${top.athlete.shortName}</span><b>${top.displayValue}</b></div>`
-        : '';
-    }).join('');
-  })
-  .catch(() => document.getElementById('leaders').textContent = 'Unavailable');
 </script>
 </body>
 </html>
